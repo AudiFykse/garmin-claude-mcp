@@ -66,6 +66,7 @@ You will see a password page. Enter your `MCP_PASSWORD`. Once connected on web, 
 | `getWellness` | Sleep, HRV, resting HR, recovery signals |
 | `searchActivities` | Compact list of activities in a date range, filtered by distance, duration or type |
 | `getActivityDetail` | Laps, per-km splits, aerobic drift, time above a heart rate and downsampled streams for one activity |
+| `getActivityTrack` | GPS track (lat, lon, altitude, heart rate, distance) for one activity, thinned to maxPoints — for maps and 3D flyovers |
 | `listUpcomingEvents` | What is already on the calendar |
 | `createWorkout` | Writes a structured workout, which syncs to Garmin |
 | `updateWorkout` | Edits an existing planned workout |

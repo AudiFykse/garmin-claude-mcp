@@ -293,6 +293,46 @@ export class MyMCP extends McpAgent {
     );
 
     this.server.tool(
+      "getActivityTrack",
+      {
+        activityId: z.string().describe("Activity id from getRecentActivities, e.g. i204077681"),
+        maxPoints: z.number().optional().describe("Max GPS points to return (evenly thinned by time), default 1500"),
+      },
+      async ({ activityId, maxPoints = 1500 }) => {
+        const id = encodeURIComponent(activityId);
+        const raw = await this.icu(`/activity/${id}/streams?types=time,latlng,altitude,heartrate,distance`);
+        const s: Record<string, any> = {};
+        if (Array.isArray(raw)) for (const x of raw as any[]) if (x?.type) s[x.type] = x;
+        const t: number[] = s.time?.data ?? [];
+        const ll = s.latlng;
+        if (!ll || !Array.isArray(ll.data) || !ll.data.length) {
+          return { content: [{ type: "text", text: JSON.stringify({ activityId, points: 0, note: "No GPS track stored for this activity (indoor, treadmill or GPS off)." }) }] };
+        }
+        // intervals.icu keeps latitudes in data and longitudes in data2; accept [lat,lng] pairs too
+        const lat = (i: number) => (Array.isArray(ll.data[i]) ? ll.data[i][0] : ll.data[i]);
+        const lng = (i: number) => (Array.isArray(ll.data[i]) ? ll.data[i][1] : ll.data2?.[i]);
+        const alt: number[] = s.altitude?.data ?? [], hr: number[] = s.heartrate?.data ?? [], d: number[] = s.distance?.data ?? [];
+        const n = ll.data.length;
+        const keep: number[] = [];
+        for (let i = 0; i < n; i++) if (Number.isFinite(lat(i)) && Number.isFinite(lng(i)) && !(lat(i) === 0 && lng(i) === 0)) keep.push(i);
+        const step = Math.max(1, Math.ceil(keep.length / Math.max(10, maxPoints)));
+        const pick = keep.filter((_, k) => k % step === 0 || k === keep.length - 1);
+        const r = (x: number | undefined, f: number) => (x == null || !Number.isFinite(x) ? null : Math.round(x * f) / f);
+        const data = pick.map((i) => [t[i] ?? null, r(lat(i), 1e6), r(lng(i), 1e6), r(alt[i], 10), hr[i] ?? null, r(d[i], 1)]);
+        const lats = pick.map(lat), lngs = pick.map(lng);
+        const out = {
+          activityId,
+          points: data.length,
+          bounds: { south: Math.min(...lats), west: Math.min(...lngs), north: Math.max(...lats), east: Math.max(...lngs) },
+          start: data[0] ? { lat: data[0][1], lon: data[0][2] } : null,
+          end: data.length ? { lat: data[data.length - 1][1], lon: data[data.length - 1][2] } : null,
+          track: { columns: ["sec", "lat", "lon", "alt", "hr", "m"], data },
+        };
+        return { content: [{ type: "text", text: JSON.stringify(out) }] };
+      },
+    );
+
+    this.server.tool(
       "deleteEvent",
       { eventId: z.number().describe("Event ID from listUpcomingEvents") },
       async ({ eventId }) => {
